@@ -1,5 +1,4 @@
 # Part 1: is an LLM smart enough to play "tic-tac-what?
-# Part 2: Part-of-Speech Tagging with Bayesian Models
 
 ## Overview
 
@@ -20,6 +19,7 @@ We would have liked to use more powerful, higher parameter models, but there the
 We suspect that output variability may have played a role in the model (specifically llama3) being unable to recreate success.
 There were some library dependecy issues due to updates with langchain. These were fixed easily except for the parser issue, in which we had to switch to the Pydantic parser. This parser stricly adhered to a schema, meaning the oftentimes the final output parsing would fail. Regardless, the AI output was always legible and this was also a minor issue. 
 
+# Part 2: Part-of-Speech Tagging with Bayesian Models
 ## Overview
 
 In this part of the assignment, I implemented a part-of-speech (POS) tagger for English using two probabilistic models:

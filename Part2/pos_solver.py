@@ -1,13 +1,14 @@
 ###################################
 #
 # Your names and user ids:
+#   Hassan Alhassan - halhass
+#   Khurrum Ali     - alike
+#   Christian Marowski - cmarows
 #
-
 
 
 import random
 import math
-from collections import defaultdict
 
 
 # We've set up a suggested code structure, but feel free to change it. Just
@@ -16,221 +17,266 @@ from collections import defaultdict
 #
 class Solver:
     def __init__(self):
-        # tag / word statistics
-        self.tags = set()
-        self.vocab = set()
+        # Parameters learned from the training data
+        self.initial_prob = {}
+        self.transition_prob = {}
+        self.emission_prob = {}
+        self.tag_counts = {}
+        self.prior_prob = {}
 
-        self.tag_counts = defaultdict(int)                         # count(tag)
-        self.initial_tag_counts = defaultdict(int)                 # count(tag at sentence start)
-        self.transition_counts = defaultdict(lambda: defaultdict(int))  # count(prev_tag -> tag)
-        self.word_tag_counts = defaultdict(lambda: defaultdict(int))    # count(tag, word)
+        # Shared utilities
+        self.all_tags = []
+        self.min_prob = 1e-20
 
-        self.num_sentences = 0
-        self.total_tags = 0
-
-        # smoothing hyperparameters
-        self.alpha_emission = 0.001
-        self.alpha_transition = 0.001
-        self.alpha_initial = 0.001
-        self.alpha_prior = 0.001
-
-        # cached tag list for Viterbi
-        self.tag_list = []
-        self.tag_index = {}
-
-    ####################################################################
-    # internal helpers for probabilities
-    ####################################################################
-
-    # P(S_i = tag) prior for the simplified model
-    def _log_prior(self, tag):
-        T = len(self.tags) if self.tags else 1
-        numerator = self.tag_counts[tag] + self.alpha_prior
-        denominator = self.total_tags + self.alpha_prior * T
-        return math.log(numerator / denominator)
-
-    # P(W_i = word | S_i = tag)
-    def _log_emission(self, tag, word):
-        # add-one style smoothing over vocabulary (+1 bucket for unseen words)
-        V = len(self.vocab) + 1
-        tag_total = self.tag_counts[tag] + self.alpha_emission * V
-        count = self.word_tag_counts[tag].get(word, 0)
-        numerator = count + self.alpha_emission
-        return math.log(numerator / tag_total)
-
-    # P(S_1 = tag)
-    def _log_initial(self, tag):
-        T = len(self.tags) if self.tags else 1
-        numerator = self.initial_tag_counts[tag] + self.alpha_initial
-        denominator = self.num_sentences + self.alpha_initial * T
-        return math.log(numerator / denominator)
-
-    # P(S_i = tag | S_{i-1} = prev_tag)
-    def _log_transition(self, prev_tag, tag):
-        T = len(self.tags) if self.tags else 1
-        prev_total = self.tag_counts[prev_tag]
-        numerator = self.transition_counts[prev_tag].get(tag, 0) + self.alpha_transition
-        denominator = prev_total + self.alpha_transition * T
-        return math.log(numerator / denominator)
-
-    ####################################################################
-    # This method computes the log of the joint probability of the
-    #  sentence with a given part-of-speech labeling.
+    # Calculate the log of the posterior probability of a given sentence
+    # with a given part-of-speech labeling.
+    #
+    # For the "Simple" model:
+    #   log P(S, W) = sum_i [log P(Si) + log P(Wi | Si)]
+    #
+    # For the "HMM" model:
+    #   log P(S, W) = log P(S1) + sum_i log P(Wi | Si) + sum_{i>1} log P(Si | Si-1)
     #
     def posterior(self, model, sentence, label):
-        if len(sentence) != len(label):
-            return float('-inf')
-
         if model == "Simple":
-            # independent tags:
-            # P(S,W) = ∏_i P(S_i) P(W_i | S_i)
             log_prob = 0.0
-            for w, t in zip(sentence, label):
-                if t not in self.tags:
-                    return float('-inf')
-                log_prob += self._log_prior(t)
-                log_prob += self._log_emission(t, w)
+
+            for i in range(len(sentence)):
+                word = sentence[i]
+                tag = label[i]
+
+                p_s = self.prior_prob.get(tag, self.min_prob)
+
+                if word in self.emission_prob and tag in self.emission_prob[word]:
+                    p_w_s = self.emission_prob[word][tag]
+                else:
+                    p_w_s = self.min_prob
+
+                log_prob += math.log(p_s) + math.log(p_w_s)
+
             return log_prob
 
         elif model == "HMM":
-            # HMM joint:
-            # P(S,W) = P(S1)P(W1|S1) ∏_{i>1} P(S_i|S_{i-1})P(W_i|S_i)
-            if not label:
-                return float('-inf')
+            log_prob = 0.0
 
             first_tag = label[0]
-            if first_tag not in self.tags:
-                return float('-inf')
+            p_s1 = self.initial_prob.get(first_tag, self.min_prob)
+            log_prob += math.log(p_s1)
 
-            log_prob = self._log_initial(first_tag) + \
-                       self._log_emission(first_tag, sentence[0])
+            for i in range(len(sentence)):
+                word = sentence[i]
+                tag = label[i]
 
-            for i in range(1, len(sentence)):
-                t = label[i]
-                prev_t = label[i - 1]
-                if t not in self.tags or prev_t not in self.tags:
-                    return float('-inf')
-                log_prob += self._log_transition(prev_t, t)
-                log_prob += self._log_emission(t, sentence[i])
+                if word in self.emission_prob and tag in self.emission_prob[word]:
+                    p_w_s = self.emission_prob[word][tag]
+                else:
+                    p_w_s = self.min_prob
+                log_prob += math.log(p_w_s)
+
+                if i > 0:
+                    prev_tag = label[i - 1]
+                    if prev_tag in self.transition_prob and tag in self.transition_prob[prev_tag]:
+                        p_trans = self.transition_prob[prev_tag][tag]
+                    else:
+                        p_trans = self.min_prob
+                    log_prob += math.log(p_trans)
 
             return log_prob
 
         else:
             print("Unknown algo!")
-            return float('-inf')
 
-    ####################################################################
     # Do the training!
     #
-    # The data is a list of pairs of sentences, with tags on the second
-    # element of each pair.
+    # From the labeled training data, we estimate:
+    #   tag_counts        : how often each tag appears
+    #   initial_counts    : how often each tag starts a sentence
+    #   transition_counts : how often a tag follows another tag
+    #   emission_counts   : how often a word appears with a given tag
+    #
+    # Then we convert these counts into probability tables:
+    #   P(Si), P(S1), P(Si | Si-1), P(Wi | Si)
     #
     def train(self, data):
-        for (words, tags) in data:
-            if not words:
-                continue
+        initial_counts = {}
+        transition_counts = {}
+        emission_counts = {}
+        tag_counts = {}
+        total_words = 0
+        total_sentences = len(data)
 
-            self.num_sentences += 1
+        # First pass over the training data to collect counts.
+        for words, tags in data:
+            for i in range(len(words)):
+                word = words[i]
+                tag = tags[i]
 
-            # first tag of sentence
-            first_tag = tags[0]
-            self.initial_tag_counts[first_tag] += 1
+                total_words += 1
+                tag_counts[tag] = tag_counts.get(tag, 0) + 1
 
-            for i, (w, t) in enumerate(zip(words, tags)):
-                self.tags.add(t)
-                self.vocab.add(w)
-
-                self.tag_counts[t] += 1
-                self.total_tags += 1
-                self.word_tag_counts[t][w] += 1
+                if i == 0:
+                    initial_counts[tag] = initial_counts.get(tag, 0) + 1
 
                 if i > 0:
-                    prev_t = tags[i - 1]
-                    self.transition_counts[prev_t][t] += 1
+                    prev_tag = tags[i - 1]
+                    if prev_tag not in transition_counts:
+                        transition_counts[prev_tag] = {}
+                    transition_counts[prev_tag][tag] = transition_counts[prev_tag].get(tag, 0) + 1
 
-        # cache tag list for Viterbi
-        self.tag_list = sorted(self.tags)
-        self.tag_index = {tag: idx for idx, tag in enumerate(self.tag_list)}
+                if word not in emission_counts:
+                    emission_counts[word] = {}
+                emission_counts[word][tag] = emission_counts[word].get(tag, 0) + 1
 
-    ####################################################################
-    # Functions for each algorithm.
+        self.all_tags = list(tag_counts.keys())
+        self.tag_counts = tag_counts
+
+        # Prior tag distribution P(Si) for the simplified model.
+        for tag, count in tag_counts.items():
+            self.prior_prob[tag] = count / total_words
+
+        # Initial distribution P(S1) at the beginning of sentences.
+        for tag in self.all_tags:
+            count = initial_counts.get(tag, 0)
+            self.initial_prob[tag] = count / total_sentences
+
+        # Transition distribution P(S_next | S_prev).
+        # We normalize transitions from prev_tag by how often prev_tag appears.
+        for prev_tag in self.all_tags:
+            self.transition_prob[prev_tag] = {}
+            total_trans_from_prev = tag_counts.get(prev_tag, 0)
+
+            for next_tag in self.all_tags:
+                trans_count = 0
+                if prev_tag in transition_counts and next_tag in transition_counts[prev_tag]:
+                    trans_count = transition_counts[prev_tag][next_tag]
+
+                if total_trans_from_prev == 0:
+                    self.transition_prob[prev_tag][next_tag] = 0.0
+                else:
+                    self.transition_prob[prev_tag][next_tag] = trans_count / total_trans_from_prev
+
+        # Emission distribution P(W | S).
+        # For each word–tag pair, we normalize by the total count of the tag.
+        for word, tag_dict in emission_counts.items():
+            self.emission_prob[word] = {}
+            for tag, count in tag_dict.items():
+                denom = tag_counts[tag]
+                if denom == 0:
+                    self.emission_prob[word][tag] = 0.0
+                else:
+                    self.emission_prob[word][tag] = count / denom
+
+    # Simplified model:
+    # Treats each position independently and chooses, for each word w,
+    #   argmax_t P(S = t) * P(W = w | S = t)
     #
-    # Each function takes a sentence as input and returns a list of part-
-    #  of-speech tags.
-    #
-
-    # Simplified model: pick, for each word independently,
-    # argmax_tag P(tag) P(word | tag)
     def simplified(self, sentence):
-        result = []
-        for w in sentence:
-            best_tag = None
-            best_logp = float('-inf')
-            for t in self.tags:
-                logp = self._log_prior(t) + self._log_emission(t, w)
-                if (best_tag is None) or (logp > best_logp):
-                    best_logp = logp
-                    best_tag = t
-            if best_tag is None:
-                best_tag = "noun"  # fallback
-            result.append(best_tag)
-        return result
+        predicted_tags = []
 
-    # HMM model with Viterbi decoding.
+        for word in sentence:
+            best_tag = None
+            max_score = -float("inf")
+
+            for tag in self.all_tags:
+                prior = self.prior_prob.get(tag, self.min_prob)
+
+                emission = self.min_prob
+                if word in self.emission_prob and tag in self.emission_prob[word]:
+                    emission = self.emission_prob[word][tag]
+
+                score = math.log(prior) + math.log(emission)
+
+                if score > max_score:
+                    max_score = score
+                    best_tag = tag
+
+            predicted_tags.append(best_tag)
+
+        return predicted_tags
+
+    # HMM + Viterbi:
+    #
+    # Uses dynamic programming to find the most likely tag sequence:
+    #   argmax_S P(S1) * Π_i P(Wi | Si) * Π_{i>1} P(Si | Si-1)
+    #
+    # v[t][tag]   = best log probability of any path ending at position t with tag "tag"
+    # back[t][tag] = previous tag on the best path to (t, tag)
+    #
     def hmm_viterbi(self, sentence):
-        if not sentence:
+        N = len(sentence)
+        if N == 0:
             return []
 
-        T = len(self.tag_list)
-        N = len(sentence)
+        v = [{}]
+        back = [{}]
 
-        # dp[i][t] = best log prob ending in tag t at position i
-        dp = [[float('-inf')] * T for _ in range(N)]
-        back = [[None] * T for _ in range(N)]
+        # Initialization for t = 0.
+        word0 = sentence[0]
+        for tag in self.all_tags:
+            init = self.initial_prob.get(tag, self.min_prob)
+            if init == 0:
+                init = self.min_prob
 
-        # initialization
-        w0 = sentence[0]
-        for ti, tag in enumerate(self.tag_list):
-            dp[0][ti] = self._log_initial(tag) + self._log_emission(tag, w0)
-            back[0][ti] = None
+            emit = self.min_prob
+            if word0 in self.emission_prob and tag in self.emission_prob[word0]:
+                emit = self.emission_prob[word0][tag]
 
-        # recursion
-        for i in range(1, N):
-            w = sentence[i]
-            for ti, tag in enumerate(self.tag_list):
-                emit = self._log_emission(tag, w)
-                best_prev = float('-inf')
-                best_state = None
-                for pj, prev_tag in enumerate(self.tag_list):
-                    cand = dp[i - 1][pj] + self._log_transition(prev_tag, tag) + emit
-                    if cand > best_prev:
-                        best_prev = cand
-                        best_state = pj
-                dp[i][ti] = best_prev
-                back[i][ti] = best_state
+            v[0][tag] = math.log(init) + math.log(emit)
+            back[0][tag] = None
 
-        # termination
-        last = N - 1
-        best_final = float('-inf')
-        best_state = None
-        for ti in range(T):
-            if dp[last][ti] > best_final:
-                best_final = dp[last][ti]
-                best_state = ti
+        # Recursion for t = 1..N-1.
+        for t in range(1, N):
+            v.append({})
+            back.append({})
+            word = sentence[t]
 
-        # backtrack
-        tags = [None] * N
-        cur = best_state
-        for i in range(last, -1, -1):
-            tags[i] = self.tag_list[cur]
-            cur = back[i][cur] if i > 0 else None
+            for curr_tag in self.all_tags:
+                max_trans_prob = -float("inf")
+                best_prev_tag = None
 
-        return tags
+                emit = self.min_prob
+                if word in self.emission_prob and curr_tag in self.emission_prob[word]:
+                    emit = self.emission_prob[word][curr_tag]
+                log_emit = math.log(emit)
+
+                for prev_tag in self.all_tags:
+                    trans = self.transition_prob.get(prev_tag, {}).get(curr_tag, self.min_prob)
+                    if trans == 0:
+                        trans = self.min_prob
+                    log_trans = math.log(trans)
+
+                    prev_score = v[t - 1][prev_tag]
+                    score = prev_score + log_trans
+
+                    if score > max_trans_prob:
+                        max_trans_prob = score
+                        best_prev_tag = prev_tag
+
+                v[t][curr_tag] = max_trans_prob + log_emit
+                back[t][curr_tag] = best_prev_tag
+
+        # Termination: choose the best tag at the final position.
+        best_last_tag = None
+        max_final_score = -float("inf")
+        for tag in self.all_tags:
+            if v[N - 1][tag] > max_final_score:
+                max_final_score = v[N - 1][tag]
+                best_last_tag = tag
+
+        # Backtracking: recover the best path.
+        best_path = [best_last_tag]
+        curr_tag = best_last_tag
+        for t in range(N - 1, 0, -1):
+            prev = back[t][curr_tag]
+            best_path.insert(0, prev)
+            curr_tag = prev
+
+        return best_path
 
     # This solve() method is called by label.py, so you should keep the interface the
-    #  same, but you can change the code itself. 
+    # same, but you can change the code itself.
     # It should return a list of part-of-speech labelings of the sentence, one
-    #  part of speech per word.
+    # part of speech per word.
     #
     def solve(self, model, sentence):
         if model == "Simple":
@@ -239,4 +285,3 @@ class Solver:
             return self.hmm_viterbi(sentence)
         else:
             print("Unknown algo!")
-            return []

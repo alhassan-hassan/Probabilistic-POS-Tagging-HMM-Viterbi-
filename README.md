@@ -1,6 +1,6 @@
 # Part 1: is an LLM smart enough to play "tic-tac-what?
 
-### Please note that the questions for part 1 and further analysis is contained in the Part1Report.pdf in the Part1 Folder
+### Please note that the full part 1 analysis is contained in the Part1Report.pdf in the Part1 Folder
 ## Overview
 
 This was a unique problem that focused less on a coding implementation and rather prompt engineering a model to achieve a given task successfully. The general approach was trial and error. We used two different models and attempted many prompts/variations. Given the lack of  explainability in AI reasoning, this made recreating and building on successive attempts very difficult. There was a feeling of randomness, mostly on the llama3 model.

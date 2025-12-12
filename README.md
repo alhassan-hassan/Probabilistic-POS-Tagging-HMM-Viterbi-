@@ -1,4 +1,24 @@
+# Part 1: is an LLM smart enough to play "tic-tac-what?
 # Part 2: Part-of-Speech Tagging with Bayesian Models
+
+## Overview
+
+This was a unique problem that focused less on a coding implementation and rather prompt engineering a model to achieve a given task successfully. The general approach was trial and error. We used two different models and attempted many prompts/variations. Given the lack of  explainability in AI reasoning, this made recreating and building on successive attempts very difficult. There was a feeling of randomness, mostly on the llama3 model.
+
+
+## Prompt Engineering Strategies 
+
+First we started with instructions used to explain the rules to a human, tested the prompt, and modified it accordingly.
+Modification was slightly difficult because we could only guess which part of an addition made the model succeed. Even when asking the model to explain its reasoning, the response was along the lines of "I did ____ because it it was the best move to win the game" even when the move was clearly invalid or a losing move. We attempted both human written, LLM generated, and hybrid prompts.
+
+It was very difficult to get winning moves, especially over multiple trials on the llama3 models. 
+For question 1, testing on 4x4 boards, we switched to the DeepSeekR_1 model. We found much more success the llama3 model. This leads us to believe the most important part of an LLM's success at a task is the actual model. Spending effort on prompt engineering to improve model success was less effective than just switching to a stronger model. This implies that AI capability bottlenecked by the underlying model architecture rather than the prompt quality. 
+
+## Difficulties
+As mentioned above, the lack of AI explainability made building off of trials difficult. It seemed as if the AI was merely repeating itself regardless of a winning or losing move. 
+We would have liked to use more powerful, higher parameter models, but there these models take up so much storage that it wasn't feasible. 
+We suspect that output variability may have played a role in the model (specifically llama3) being unable to recreate success.
+There were some library dependecy issues due to updates with langchain. These were fixed easily except for the parser issue, in which we had to switch to the Pydantic parser. This parser stricly adhered to a schema, meaning the oftentimes the final output parsing would fail. Regardless, the AI output was always legible and this was also a minor issue. 
 
 ## Overview
 
